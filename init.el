@@ -20,6 +20,7 @@
 (require 'settings)
 (require 'init-markdown)
 (require 'init-org-mode)
+(require 'init-pdf)
 (require 'init-projectile)
 (require 'init-nix)
 

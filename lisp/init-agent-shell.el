@@ -9,6 +9,8 @@
         (setq agent-shell-preferred-agent-config 'opencode
               agent-shell-header-style 'text
               agent-shell-show-config-icons nil
+              ;; Enable experimental ACP question forms.
+              agent-shell-elicitation--experimental-feature-enabled t
               ;; Let OpenCode resolve its native global/project model default.
               agent-shell-opencode-default-model-id nil
               agent-shell-opencode-default-config-options
