@@ -16,10 +16,18 @@
              (or directory (read-directory-name "Hermes directory: " nil nil t))))))
       (hermes-chat))))
 
+(defun my/hermes-shell-command (args)
+  "Read the command from structured tool ARGS or their verbose JSON form."
+  (when (stringp args)
+    (setq args (condition-case nil (json-parse-string args) (json-error nil))))
+  (hermes-transport--non-blank-string (hermes-transport--get args 'command)))
+
 (defun my/hermes-history-tool (original message)
   "Keep the displayable tool result when restoring a chat."
   (let ((entry (funcall original message)))
     (when (eq (plist-get entry :role) 'tool)
+      (when-let* ((command (my/hermes-shell-command (hermes-transport--get message 'args))))
+        (setq entry (plist-put entry :my-command command)))
       (let ((text (plist-get (hermes-transport-history-projection message) :content)))
         (unless (equal text (hermes-transport--get message 'context))
           (setq entry (plist-put entry :my-result text)))))
@@ -88,17 +96,23 @@
 (defun my/hermes-tool-disclosure (original entry content blocks)
   "Let Hermes fold tool results even when the command fits on one line."
   (let* ((event (plist-get (plist-get entry :metadata) :event))
+         (command (or (plist-get entry :my-command)
+                      (my/hermes-shell-command (plist-get event :args))))
          (result (or (hermes-transport--non-blank-string (plist-get event :result-text))
-                     (plist-get event :result) (plist-get entry :my-result))))
+                     (plist-get event :result) (plist-get entry :my-result)))
+         (has-output (and result (not (equal result "")))))
     (if (and (eq (plist-get entry :role) 'tool) (not blocks)
              (not (plist-get event :prompt-request-p))
-             result (not (equal result "")))
+             (or command has-output))
         (list (hermes-chat--first-line content)
               (lambda ()
-                (let ((body (my/hermes-result-text result)))
-                  (concat (unless (equal content (hermes-chat--first-line content))
-                            (concat content "\n"))
-                          (hermes-chat--sanitize-content body))))
+                (string-join
+                 (delq nil
+                       (list (cond (command (concat "$ " (hermes-chat--sanitize-content command)))
+                                   ((not (equal content (hermes-chat--first-line content))) content))
+                             (when has-output
+                               (hermes-chat--sanitize-content (my/hermes-result-text result)))))
+                 "\n"))
               nil)
       (funcall original entry content blocks))))
 
