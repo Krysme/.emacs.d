@@ -6,7 +6,7 @@
         :bind (:map agent-shell-mode-map
                     ("C-c RET" . agent-shell-submit))
         :init
-        (setq agent-shell-preferred-agent-config 'opencode
+        (setq agent-shell-preferred-agent-config 'hermes
               agent-shell-header-style 'text
               agent-shell-show-config-icons nil
               ;; Enable experimental ACP question forms.
