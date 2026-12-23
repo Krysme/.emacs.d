@@ -25,6 +25,66 @@
           (setq entry (plist-put entry :my-result text)))))
     entry))
 
+(defun my/hermes-value-text (value)
+  "Render structured VALUE as readable lines, leaving literal strings alone."
+  (cond
+   ((memq value '(nil :null :json-null)) "")
+   ((memq value '(:false :json-false)) "false")
+   ((eq value t) "true")
+   ((stringp value) value)
+   ((hermes-transport--object-p value)
+    (string-join
+     (delq nil
+           (mapcar (lambda (pair)
+                     (let* ((key (string-remove-prefix ":" (format "%s" (car pair))))
+                            (text (my/hermes-value-text (cdr pair))))
+                       (unless (string-empty-p text)
+                         (concat (string-replace "_" " " key) ": " text))))
+                   (map-pairs value))) "\n"))
+   ((sequencep value) (mapconcat #'my/hermes-value-text value "\n"))
+   (t (format "%s" value))))
+
+(defun my/hermes-result-text (result)
+  "Unwrap one Hermes envelope, never JSON printed by the command itself."
+  (let* ((data (if (and (stringp result) (string-match-p "\\`[[:space:]]*[[{]" result))
+                   (condition-case nil (json-parse-string result) (json-error result))
+                 result))
+         (get (lambda (key) (hermes-transport--get data key)))
+         (matches (funcall get 'matches))
+         (body (seq-some (lambda (key)
+                           (let ((v (funcall get key)))
+                             (unless (memq v '(nil :null :json-null)) v)))
+                         '(output stdout diff matches_text content text matches files)))
+         (bytes (funcall get 'bytes_written))
+         (code (funcall get 'exit_code))
+         (lines (list (if (and matches (eq body matches) (sequencep matches)
+                               (not (stringp matches)))
+                          (mapconcat
+                           (lambda (hit)
+                             (if-let* ((path (hermes-transport--get hit 'path))
+                                       (line (hermes-transport--get hit 'line))
+                                       (text (hermes-transport--get hit 'content)))
+                                 (format "%s:%s: %s" path line text)
+                               (my/hermes-value-text hit)))
+                           matches "\n")
+                        (my/hermes-value-text body)))))
+    (when (numberp bytes)
+      (push (format "Wrote %s bytes%s" bytes
+                    (if-let* ((path (funcall get 'path))) (format " to %s" path) "")) lines))
+    (dolist (key '(stderr error warning _warning lint))
+      (let ((v (funcall get key)))
+        (unless (or (memq v '(nil :null :json-null :false :json-false)) (equal v "")
+                    (and (eq key 'lint) (member (hermes-transport--get v 'status)
+                                                '("skipped" "ok" "passed"))))
+          (push (concat (if (eq key 'error) "Error: " "") (my/hermes-value-text v)) lines))))
+    (when (and code (not (member code '(0 "0" :null :json-null))))
+      (push (format "Exit code: %s" code) lines))
+    (when (eq (funcall get 'truncated) t) (push "[Output truncated]" lines))
+    (unless (or body (numberp bytes) (cdr lines)) (push (my/hermes-value-text data) lines))
+    (let ((text (mapconcat (lambda (s) (string-remove-suffix "\n" s))
+                           (delete "" (nreverse lines)) "\n")))
+      (if (string-empty-p text) "(No output)" text))))
+
 (defun my/hermes-tool-disclosure (original entry content blocks)
   "Let Hermes fold tool results even when the command fits on one line."
   (let* ((event (plist-get (plist-get entry :metadata) :event))
@@ -35,10 +95,7 @@
              result (not (equal result "")))
         (list (hermes-chat--first-line content)
               (lambda ()
-                (let ((body (if (stringp result) result
-                              (condition-case nil
-                                  (json-serialize result)
-                                (error (prin1-to-string result))))))
+                (let ((body (my/hermes-result-text result)))
                   (concat (unless (equal content (hermes-chat--first-line content))
                             (concat content "\n"))
                           (hermes-chat--sanitize-content body))))
