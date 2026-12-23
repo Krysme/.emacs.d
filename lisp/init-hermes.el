@@ -16,10 +16,25 @@
              (or directory (read-directory-name "Hermes directory: " nil nil t))))))
       (hermes-chat))))
 
+(defun my/hermes-tab ()
+  "Toggle details on the current line, otherwise use Hermes completion/navigation."
+  (interactive)
+  (let ((toggle (and (< (point) hermes-chat--input-marker)
+                     (text-property-any (line-beginning-position) (line-end-position)
+                                        'action #'hermes-chat--toggle-entry-button))))
+    (if toggle
+        (save-excursion (button-activate (button-at toggle)))
+      (hermes-chat-tab))))
+
 (with-eval-after-load 'hermes-chat
+  ;; Text buttons bind TAB to forward-button ahead of Evil's maps.
+  (define-key hermes-chat-mode-map [remap forward-button] #'my/hermes-tab)
   (define-key hermes-chat-mode-map (kbd "C-c RET") #'hermes-chat-send)
   (define-key hermes-chat-mode-map (kbd "C-<return>") #'hermes-chat-send)
   (with-eval-after-load 'evil
+    (evil-define-key '(normal motion insert) hermes-chat-mode-map
+      (kbd "TAB") #'my/hermes-tab
+      (kbd "<tab>") #'my/hermes-tab)
     (evil-define-key 'insert hermes-chat-mode-map
       (kbd "RET") #'newline
       (kbd "C-c RET") #'hermes-chat-send
