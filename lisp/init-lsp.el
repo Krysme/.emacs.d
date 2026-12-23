@@ -37,7 +37,7 @@
 (defun my/lsp-describe-thing-at-point ()
        (interactive)
        (lsp-describe-thing-at-point)
-       (when-let ((win (get-buffer-window "*lsp-help*")))
+       (when-let* ((win (get-buffer-window "*lsp-help*")))
               (select-window win)))
 
 (defun lsp-mode-key-binding ()
