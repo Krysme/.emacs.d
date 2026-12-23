@@ -1,0 +1,41 @@
+;;; init-hermes.el --- Native Hermes chats -*- lexical-binding: t; -*-
+
+(use-package hermes
+  :straight (hermes :type git :host github :repo "yurii-tov/emacs-hermes"
+                    :files ("lisp/*.el"))
+  :commands (hermes-chat hermes-switch-to-chat))
+
+(defun my/hermes (&optional directory)
+  "Start Hermes in DIRECTORY, or switch chats from an existing chat."
+  (interactive)
+  (if (and (not directory) (derived-mode-p 'hermes-chat-mode))
+      (call-interactively #'hermes-switch-to-chat)
+    (let ((default-directory
+           (file-name-as-directory
+            (expand-file-name
+             (or directory (read-directory-name "Hermes directory: " nil nil t))))))
+      (hermes-chat))))
+
+(with-eval-after-load 'hermes-chat
+  (define-key hermes-chat-mode-map (kbd "C-c RET") #'hermes-chat-send)
+  (define-key hermes-chat-mode-map (kbd "C-<return>") #'hermes-chat-send)
+  (with-eval-after-load 'evil
+    (evil-define-key 'insert hermes-chat-mode-map
+      (kbd "RET") #'newline
+      (kbd "C-c RET") #'hermes-chat-send
+      (kbd "C-<return>") #'hermes-chat-send)))
+
+;; Hermes 1.0.6 rejects the native client's optional Emacs source tag.
+(defun my/hermes-compat-source (args)
+  "Omit the Emacs source tag on session creation and resumption."
+  (when (and (member (nth 1 args) '("session.create" "session.resume"))
+             (equal (alist-get 'source (nth 2 args)) "emacs"))
+    (setf (nth 2 args) (seq-remove (lambda (pair) (eq (car pair) 'source))
+                                   (nth 2 args))))
+  args)
+
+(with-eval-after-load 'hermes-dashboard-transport
+  (advice-add 'hermes-dashboard-transport-request :filter-args
+              #'my/hermes-compat-source))
+
+(provide 'init-hermes)

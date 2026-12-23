@@ -26,7 +26,7 @@
 
 (require 'init-vscode)
 (require 'init-eat)
-(require 'init-agent-shell)
+(require 'init-hermes)
 
 
 ;; languages
