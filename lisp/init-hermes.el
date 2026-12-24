@@ -27,7 +27,13 @@
      (require 'init-hermes-tools)
      (require 'init-hermes-transcript))
 
+(defun my/hermes-restrict-company ()
+       "Keep company to Hermes syntax in chat buffers."
+       (setq-local company-backends '(company-capf)))
+
 (with-eval-after-load 'hermes-chat
+        ;; Only Hermes syntax completes while typing; English stays plain.
+        (add-hook 'hermes-chat-mode-hook #'my/hermes-restrict-company)
         (advice-add 'hermes-chat--toggle-entry-expanded :before #'my/hermes-reset-output)
         (advice-add 'hermes-chat--render-history :around #'my/hermes-with-history-calls)
         (advice-add 'hermes-chat--repaint-history :around #'my/hermes-with-history-calls)
